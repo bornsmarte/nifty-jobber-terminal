@@ -1,0 +1,1411 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NIFTY 50 Jobber &amp; High-Frequency Scalping Signal Terminal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-void: #070b14;
+      --bg-card: #0f172a;
+      --bg-inset: #090e1a;
+      --border-dim: #1e293b;
+    }
+    body {
+      background-color: var(--bg-void);
+      color: #f1f5f9;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    .font-mono-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    @keyframes pulseBorderEmerald {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35); }
+      50% { box-shadow: 0 0 24px 2px rgba(16, 185, 129, 0.55); }
+    }
+    @keyframes pulseBorderRose {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.35); }
+      50% { box-shadow: 0 0 24px 2px rgba(244, 63, 94, 0.55); }
+    }
+    .signal-glow-ce { animation: pulseBorderEmerald 1.6s infinite; }
+    .signal-glow-pe { animation: pulseBorderRose 1.6s infinite; }
+  </style>
+</head>
+<body class="min-h-screen bg-[#070b14] text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- TOP NAVIGATION & LIVE UPSTOX PROXY BAR -->
+  <header class="sticky top-0 z-30 border-b border-[#1e293b] bg-[#070b14]/95 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <!-- Brand & Live IST Clock -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-ping"></span>
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">
+              NIFTY 50 <span class="text-cyan-400">JOBBER</span> &amp; SCALP TERMINAL
+            </h1>
+          </div>
+
+          <span id="istClockBadge" class="font-mono-num text-xs font-bold px-2.5 py-1 rounded-lg bg-[#0f172a] border border-[#1e293b] text-cyan-300">
+            IST --:--:--.0
+          </span>
+
+          <span id="sessionWindowBadge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            9:20–11:30 PRIME SCALP WINDOW
+          </span>
+        </div>
+
+        <!-- Mode Toggle, Proxy Speed, Session Window Test & Sound Alert -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <!-- Data Feed Switcher -->
+          <div class="inline-flex rounded-xl bg-[#0f172a] p-1 border border-[#1e293b]">
+            <button
+              type="button"
+              id="btnModeSim"
+              onclick="setFeedMode('SIMULATOR')"
+              class="px-2.5 py-1.5 rounded-lg font-bold transition bg-cyan-500 text-slate-950"
+            >
+              HIGH-SPEED TAPE SIMULATOR
+            </button>
+            <button
+              type="button"
+              id="btnModeLive"
+              onclick="setFeedMode('LIVE_PROXY')"
+              class="px-2.5 py-1.5 rounded-lg font-bold transition text-slate-400 hover:text-white flex items-center gap-1.5"
+            >
+              <span id="liveDotIndicator" class="w-2 h-2 rounded-full bg-slate-500"></span>
+              LIVE UPSTOX PROXY (localhost:3000)
+            </button>
+          </div>
+
+          <!-- Poll Speed Selector -->
+          <div class="flex items-center bg-[#0f172a] border border-[#1e293b] rounded-xl px-2.5 py-1.5">
+            <span class="text-slate-400 mr-1.5">Poll:</span>
+            <select id="pollIntervalSelect" onchange="changePollSpeed()" class="bg-transparent font-mono-num font-bold text-cyan-300 outline-none">
+              <option value="1000" class="bg-[#0f172a]">1.0s</option>
+              <option value="1500" selected class="bg-[#0f172a]">1.5s</option>
+              <option value="3000" class="bg-[#0f172a]">3.0s</option>
+            </select>
+          </div>
+
+          <!-- Session Window Override (For Testing Chop/Prime Windows) -->
+          <div class="flex items-center bg-[#0f172a] border border-[#1e293b] rounded-xl px-2.5 py-1.5">
+            <span class="text-slate-400 mr-1.5">Window:</span>
+            <select id="windowTestSelect" onchange="evaluateAllGates()" class="bg-transparent font-mono-num font-bold text-amber-300 outline-none">
+              <option value="AUTO" class="bg-[#0f172a]">Auto IST</option>
+              <option value="PRIME" selected class="bg-[#0f172a]">Prime Scalp (OK)</option>
+              <option value="OPEN_AVOID" class="bg-[#0f172a]">9:15–9:20 Avoid</option>
+              <option value="CHOP_AVOID" class="bg-[#0f172a]">11:30–13:30 Chop</option>
+            </select>
+          </div>
+
+          <!-- Audio Alert Toggle -->
+          <button
+            type="button"
+            id="btnAudioToggle"
+            onclick="toggleAudioAlerts()"
+            class="px-3 py-1.5 rounded-xl font-bold bg-[#0f172a] hover:bg-slate-800 border border-[#1e293b] text-slate-200 transition"
+          >
+            🔔 Chime: ON
+          </button>
+        </div>
+      </div>
+
+      <!-- Proxy Offline Alert Banner -->
+      <div id="proxyWarningBanner" class="hidden mt-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 px-3.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div class="text-amber-200">
+          <span class="font-mono-num font-bold px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-100 mr-1.5">PROXY OFFLINE</span>
+          Cannot reach <code class="font-mono-num text-cyan-300">http://localhost:3000/api/nifty-live</code>. Start <code class="font-mono-num text-cyan-300">node server.js</code> or <code class="font-mono-num text-cyan-300">python bridge.py</code>, or switch back to Simulator.
+        </div>
+        <button type="button" onclick="setFeedMode('SIMULATOR')" class="shrink-0 px-2.5 py-1 rounded-lg font-bold bg-amber-400 text-slate-950 hover:bg-amber-300">
+          Use Simulator
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN TERMINAL WORKSPACE -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- 1. GIANT REAL-TIME JOBBER ACTION SIGNAL BANNER -->
+    <section id="jobberHeroBanner" class="rounded-2xl border-2 border-amber-500/40 bg-[#0f172a] p-4 sm:p-5 transition-all duration-200 shadow-2xl">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <!-- Left: Giant Signal Action & Exact Contract -->
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="heroSignalPill" class="px-3 py-1 rounded-lg text-xs font-mono-num font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40">
+              NO SCALP / CHOP FILTER
+            </span>
+            <span id="heroSpotTicker" class="font-mono-num text-xs sm:text-sm font-bold text-slate-300">
+              NIFTY 50: 25,884.50 • VWAP: 25,882.00 (+2.5 pts)
+            </span>
+          </div>
+
+          <h2 id="heroHeadline" class="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-amber-300">
+            WAIT — ORDER BOOK &amp; MOMENTUM NOT ALIGNED
+          </h2>
+
+          <p id="heroSubtext" class="text-xs sm:text-sm text-slate-300">
+            Jobber Rule: Only fire when all 4 gates align (VWAP direction + 9 EMA velocity + ≥62% Bid/Ask Imbalance + ≥1.4x Volume Surge).
+          </p>
+        </div>
+
+        <!-- Right: Exact Execution Params + 7-Min Scalp Timer -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+          <!-- Contract & +6 / -3 Targets -->
+          <div class="bg-[#090e1a] border border-[#1e293b] rounded-xl px-4 py-3 min-w-[235px]">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span>TARGET STRIKE</span>
+              <span id="heroExpiryTag" class="font-mono-num text-cyan-400">WEEKLY ATM</span>
+            </div>
+            <div id="heroStrikeName" class="font-mono-num text-lg font-extrabold text-white mt-0.5">
+              25,900 CE / PE (STANDBY)
+            </div>
+            <div id="heroLevelsRow" class="font-mono-num text-xs mt-1 flex items-center gap-2">
+              <span class="text-slate-300">LTP: ₹182.0</span>
+              <span class="text-emerald-400 font-bold">+6 Tgt: ₹188.0</span>
+              <span class="text-rose-400 font-bold">-3 SL: ₹179.0</span>
+            </div>
+          </div>
+
+          <!-- 7-Minute Time Stop Countdown Widget -->
+          <div id="timeStopCard" class="bg-[#090e1a] border border-[#1e293b] rounded-xl px-4 py-3 min-w-[205px] flex flex-col justify-between">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="text-slate-400 font-semibold">7-MIN TIME STOP</span>
+              <span id="timerStateTag" class="font-mono-num font-bold text-slate-400">READY</span>
+            </div>
+            <div id="scalpTimerDisplay" class="font-mono-num text-2xl font-black text-cyan-300 my-0.5">
+              07:00
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                id="btnStartTimer"
+                onclick="toggleScalpTimer()"
+                class="flex-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition"
+              >
+                Start 7m Scalp
+              </button>
+              <button
+                type="button"
+                onclick="resetScalpTimer()"
+                class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 hover:text-white transition"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 4-GATE JOBBER CONFLUENCE ENGINE (LIVE METERS) -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Gate 1: VWAP Alignment & Anti-Chase Filter -->
+      <div id="gate1Box" class="bg-[#0f172a] border border-[#1e293b] rounded-2xl p-4 transition-all">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-300">1. VWAP Alignment</span>
+          <span id="gate1Pill" class="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">NEUTRAL</span>
+        </div>
+        <div id="gate1Metric" class="font-mono-num text-lg font-extrabold text-white mt-2">
+          +2.5 pts vs VWAP
+        </div>
+        <p id="gate1Note" class="text-[11px] text-slate-400 mt-1">
+          Requires Spot &gt; VWAP (CE) or &lt; VWAP (PE), max 35 pts distance.
+        </p>
+      </div>
+
+      <!-- Gate 2: 9 EMA Velocity & Micro-Breakout -->
+      <div id="gate2Box" class="bg-[#0f172a] border border-[#1e293b] rounded-2xl p-4 transition-all">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-300">2. 9 EMA Velocity</span>
+          <span id="gate2Pill" class="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">FLAT</span>
+        </div>
+        <div id="gate2Metric" class="font-mono-num text-lg font-extrabold text-cyan-300 mt-2">
+          9 EMA: 25,883.2
+        </div>
+        <p id="gate2Note" class="text-[11px] text-slate-400 mt-1">
+          Checks 3-tick momentum slope &amp; micro-swing break.
+        </p>
+      </div>
+
+      <!-- Gate 3: Order Book Bid/Ask Imbalance Gauge -->
+      <div id="gate3Box" class="bg-[#0f172a] border border-[#1e293b] rounded-2xl p-4 transition-all">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-300">3. Order Book Imbalance</span>
+          <span id="gate3Pill" class="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">51% BID</span>
+        </div>
+        <!-- Pressure Bar -->
+        <div class="mt-2.5">
+          <div class="flex justify-between font-mono-num text-[11px] mb-1">
+            <span id="bidPctLabel" class="text-emerald-400 font-bold">Buyers 51%</span>
+            <span id="askPctLabel" class="text-rose-400 font-bold">Sellers 49%</span>
+          </div>
+          <div class="w-full h-2.5 bg-rose-500/40 rounded-full overflow-hidden flex">
+            <div id="bidPressureBar" class="bg-emerald-400 h-full transition-all duration-200" style="width: 51%"></div>
+          </div>
+        </div>
+        <p id="gate3Note" class="text-[11px] text-slate-400 mt-1.5">
+          Needs ≥ 62% Bid pressure (CE) or ≥ 62% Ask pressure (PE).
+        </p>
+      </div>
+
+      <!-- Gate 4: 1m Volume & Tick Surge -->
+      <div id="gate4Box" class="bg-[#0f172a] border border-[#1e293b] rounded-2xl p-4 transition-all">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-300">4. Volume Surge (≥1.4x)</span>
+          <span id="gate4Pill" class="font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">1.05x AVG</span>
+        </div>
+        <div id="gate4Metric" class="font-mono-num text-lg font-extrabold text-white mt-2">
+          1.05x 10-Bar Vol
+        </div>
+        <p id="gate4Note" class="text-[11px] text-slate-400 mt-1">
+          Confirms institutional tape sweep rather than thin retail drift.
+        </p>
+      </div>
+    </section>
+
+    <!-- 3. SPLIT WORKSPACE: LIVE 1m JOBBING CHART (65%) + LEVEL-2 ORDER BOOK & SCALP TICKET (35%) -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Left 8 Cols (~66%): Live 1-Minute Jobbing Chart -->
+      <div class="lg:col-span-8 bg-[#0f172a] border border-[#1e293b] rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-xl">
+        <div>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#1e293b]">
+            <div>
+              <h2 class="text-base font-bold text-white flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                NIFTY 50 — High-Frequency 1-Minute (1m) Tape Chart
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">Live Candlesticks • Gold Dashed: VWAP • Cyan: Fast 9 EMA • Micro-Swing Scalp Levels</p>
+            </div>
+
+            <!-- Simulator Surge Test Buttons -->
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="triggerSimulatorImpulse('CE')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition">
+                ▲ Trigger CE Scalp Surge
+              </button>
+              <button type="button" onclick="triggerSimulatorImpulse('PE')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 transition">
+                ▼ Trigger PE Scalp Flush
+              </button>
+              <button type="button" onclick="triggerSimulatorImpulse('CHOP')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-amber-300 border border-[#1e293b] hover:bg-slate-700 transition">
+                Simulate Midday Chop
+              </button>
+            </div>
+          </div>
+
+          <!-- Chart Legend & Live Micro-Levels -->
+          <div class="flex flex-wrap items-center justify-between gap-2 my-2.5 text-[11px] font-mono-num">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="text-amber-300 flex items-center gap-1"><span class="w-3 h-0.5 border-t-2 border-dashed border-amber-400 inline-block"></span>VWAP</span>
+              <span class="text-cyan-300 flex items-center gap-1"><span class="w-3 h-0.5 bg-cyan-400 inline-block"></span>9 EMA</span>
+              <span class="text-emerald-300">Micro-High: <strong id="lblMicroHigh">25,902.0</strong></span>
+              <span class="text-rose-300">Micro-Low: <strong id="lblMicroLow">25,868.0</strong></span>
+            </div>
+            <div class="text-slate-400">
+              Lot Size: <strong class="text-white">65 Qty</strong> • Scalp Rule: <strong class="text-emerald-400">+6 pts</strong> / <strong class="text-rose-400">-3 pts</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Canvas Container -->
+        <div id="jobberChartContainer" class="relative w-full h-[350px] sm:h-[395px] bg-[#090e1a] rounded-xl border border-[#1e293b] overflow-hidden">
+          <canvas id="jobberChartCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Right 4 Cols (~34%): Live 5-Depth Order Book & One-Click Scalp Ticket -->
+      <div class="lg:col-span-4 bg-[#0f172a] border border-[#1e293b] rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-xl space-y-4">
+        <div>
+          <div class="flex items-center justify-between pb-3 border-b border-[#1e293b]">
+            <div>
+              <h2 class="text-base font-bold text-white">Level-2 Order Book (5-Depth)</h2>
+              <p id="orderBookContractLabel" class="text-xs font-mono-num text-cyan-400 mt-0.5">ACTIVE ATM: 25,900 CE</p>
+            </div>
+            <div class="text-right">
+              <span class="text-[10px] text-slate-400 block">BID-ASK SPREAD</span>
+              <span id="spreadBadge" class="font-mono-num text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">0.10 pts</span>
+            </div>
+          </div>
+
+          <!-- 5-Depth Ladder Table -->
+          <div class="mt-3 overflow-hidden rounded-xl border border-[#1e293b] bg-[#090e1a]">
+            <table class="w-full text-center font-mono-num text-xs border-collapse">
+              <thead>
+                <tr class="bg-[#070b14] text-[10px] text-slate-400 border-b border-[#1e293b]">
+                  <th class="py-2 px-2 text-left text-emerald-400">BID QTY</th>
+                  <th class="py-2 px-2 text-emerald-300">BID ₹</th>
+                  <th class="py-2 px-2 text-rose-300 border-l border-[#1e293b]">ASK ₹</th>
+                  <th class="py-2 px-2 text-right text-rose-400">ASK QTY</th>
+                </tr>
+              </thead>
+              <tbody id="orderBookBody" class="divide-y divide-[#1e293b]/70"></tbody>
+              <tfoot>
+                <tr class="bg-[#070b14] border-t border-[#1e293b] font-bold text-[11px]">
+                  <td id="totalBidQtyCell" colspan="2" class="py-2 px-2 text-left text-emerald-400">Total Bid: 18,200</td>
+                  <td id="totalAskQtyCell" colspan="2" class="py-2 px-2 text-right text-rose-400">Total Ask: 17,550</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- One-Click Scalp Ticket & Upstox Net Charges Math -->
+        <div class="bg-[#090e1a] border border-[#1e293b] rounded-xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-white">One-Click Scalp Calculator</span>
+            <div class="inline-flex rounded-lg bg-[#0f172a] p-0.5 border border-[#1e293b] text-[11px]">
+              <button type="button" id="ticketCeBtn" onclick="setTicketSide('CE')" class="px-2 py-1 rounded font-bold bg-emerald-500 text-slate-950">CE</button>
+              <button type="button" id="ticketPeBtn" onclick="setTicketSide('PE')" class="px-2 py-1 rounded font-bold text-slate-400">PE</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Lots (1–10 Lots)</label>
+              <select id="scalpLotsSelect" onchange="updateScalpTicket()" class="w-full bg-[#0f172a] border border-[#1e293b] rounded-lg px-2.5 py-1.5 font-mono-num font-bold text-white outline-none">
+                <option value="1">1 Lot (65 Qty)</option>
+                <option value="2">2 Lots (130 Qty)</option>
+                <option value="3">3 Lots (195 Qty)</option>
+                <option value="5">5 Lots (325 Qty)</option>
+                <option value="10">10 Lots (650 Qty)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Limit Entry (₹)</label>
+              <input id="ticketEntryInput" type="number" step="0.05" value="182.00" oninput="updateScalpTicket()" class="w-full bg-[#0f172a] border border-[#1e293b] rounded-lg px-2.5 py-1.5 font-mono-num font-bold text-cyan-300 outline-none" />
+            </div>
+          </div>
+
+          <!-- Net Profit / Loss Breakdown after Brokerage + 2026 STT/GST -->
+          <div class="grid grid-cols-2 gap-2 pt-2 border-t border-[#1e293b] font-mono-num text-xs">
+            <div class="bg-emerald-950/25 border border-emerald-500/30 rounded-lg p-2">
+              <span class="text-[10px] text-emerald-300 block">+6 PT TARGET (NET)</span>
+              <span id="ticketNetWin" class="text-sm font-extrabold text-emerald-400">+₹334.00</span>
+              <span id="ticketGrossWin" class="text-[10px] text-slate-400 block">Gross: +₹390 (Fee ~₹56)</span>
+            </div>
+            <div class="bg-rose-950/25 border border-rose-500/30 rounded-lg p-2">
+              <span class="text-[10px] text-rose-300 block">-3 PT STOP-LOSS (NET)</span>
+              <span id="ticketNetLoss" class="text-sm font-extrabold text-rose-400">-₹251.00</span>
+              <span id="ticketBreakeven" class="text-[10px] text-slate-400 block">Breakeven: +0.86 pts</span>
+            </div>
+          </div>
+
+          <!-- Instant Blotter Action Buttons -->
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" onclick="logQuickScalp(6)" class="py-2 rounded-xl text-xs font-extrabold bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition">
+              + Log Win (+6 pts)
+            </button>
+            <button type="button" onclick="logQuickScalp(-3)" class="py-2 rounded-xl text-xs font-extrabold bg-rose-500 text-white hover:bg-rose-400 transition">
+              - Log Loss (-3 pts)
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. SESSION SCALP DISCIPLINE & MINI BLOTTER -->
+    <section class="bg-[#0f172a] border border-[#1e293b] rounded-2xl p-4 sm:p-5 shadow-xl">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#1e293b]">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            Session Scalp Discipline &amp; Jobber Blotter
+            <span id="killSwitchStatusPill" class="text-[11px] font-mono-num px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              KILL-SWITCH ARMED (-₹2,500)
+            </span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Enforces max 8 scalps/day &amp; -₹2,500 daily loss limit • Auto-deducts ~₹56/lot Upstox brokerage + 2026 STT/GST</p>
+        </div>
+
+        <!-- Custom Scalp Logger & Reset -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <input id="customScalpPts" type="number" step="0.5" placeholder="Custom pts (e.g. 4.5 or -2)" class="w-44 bg-[#090e1a] border border-[#1e293b] rounded-xl px-3 py-1.5 font-mono-num text-white outline-none" />
+          <button type="button" onclick="logCustomScalpPoints()" class="px-3 py-1.5 rounded-xl font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition">
+            + Log Custom Scalp
+          </button>
+          <button type="button" onclick="resetSessionBlotter()" class="px-3 py-1.5 rounded-xl font-semibold bg-slate-800 text-slate-300 hover:text-rose-300 transition">
+            Reset Session
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Session Discipline KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 my-4">
+        <div class="bg-[#090e1a] border border-[#1e293b] rounded-xl p-3.5">
+          <span class="text-xs text-slate-400">Net Session P&amp;L (After Tax)</span>
+          <div id="blotterNetPnl" class="font-mono-num text-xl font-extrabold text-emerald-400 mt-1">₹0.00</div>
+          <span id="blotterGrossSub" class="font-mono-num text-[11px] text-slate-400">Gross: ₹0.00 | Fees: ₹0.00</span>
+        </div>
+
+        <div class="bg-[#090e1a] border border-[#1e293b] rounded-xl p-3.5">
+          <span class="text-xs text-slate-400">Scalps Taken / Max Cap</span>
+          <div id="blotterCountDisplay" class="font-mono-num text-xl font-extrabold text-cyan-300 mt-1">0 / 8 Scalps</div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full mt-1.5 overflow-hidden">
+            <div id="scalpCapBar" class="bg-cyan-400 h-full transition-all" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="bg-[#090e1a] border border-[#1e293b] rounded-xl p-3.5">
+          <span class="text-xs text-slate-400">Scalp Win Rate</span>
+          <div id="blotterWinRate" class="font-mono-num text-xl font-extrabold text-white mt-1">0.0%</div>
+          <span id="blotterWinLossSplit" class="font-mono-num text-[11px] text-slate-400">0 Wins / 0 Losses</span>
+        </div>
+
+        <div class="bg-[#090e1a] border border-[#1e293b] rounded-xl p-3.5">
+          <span class="text-xs text-slate-400">Daily Loss Buffer Remaining</span>
+          <div id="blotterLossBuffer" class="font-mono-num text-xl font-extrabold text-amber-300 mt-1">₹2,500.00</div>
+          <span class="text-[11px] text-slate-400">Terminal locks if loss hits -₹2,500</span>
+        </div>
+      </div>
+
+      <!-- Recent Scalps Mini Table -->
+      <div class="overflow-x-auto rounded-xl border border-[#1e293b]">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-[#090e1a] text-slate-400 border-b border-[#1e293b]">
+              <th class="py-2 px-3">Time (IST)</th>
+              <th class="py-2 px-3">Contract</th>
+              <th class="py-2 px-3">Lots</th>
+              <th class="py-2 px-3">Entry ₹</th>
+              <th class="py-2 px-3">Points</th>
+              <th class="py-2 px-3">Gross P&amp;L</th>
+              <th class="py-2 px-3">Est. Charges</th>
+              <th class="py-2 px-3 text-right">Net P&amp;L</th>
+            </tr>
+          </thead>
+          <tbody id="blotterTableBody" class="divide-y divide-[#1e293b]"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. CORE STATE & CONFIGURATION
+    // =========================================================================
+    const LOT_SIZE = 65;
+    const MAX_SCALPS_PER_DAY = 8;
+    const DAILY_KILL_SWITCH_INR = -2500;
+    const PROXY_URL = 'http://localhost:3000/api/nifty-live';
+    const BLOTTER_STORAGE_KEY = 'nifty50_jobber_blotter_v1';
+
+    let feedMode = 'SIMULATOR'; // 'SIMULATOR' or 'LIVE_PROXY'
+    let pollMs = 1500;
+    let pollTimer = null;
+    let audioEnabled = true;
+    let lastSignalFired = 'NONE';
+
+    // Market & Tape State
+    let spotPrice = 25884.50;
+    let candles1m = [];
+    let bidPressurePct = 51;
+    let volumeRatio = 1.05;
+    let activeTicketSide = 'CE';
+    let currentAtmStrike = 25900;
+    let currentAtmCeLtp = 182.00;
+    let currentAtmPeLtp = 179.50;
+
+    // 7-Minute Time Stop Timer State
+    let timerSecondsLeft = 420; // 7 minutes = 420s
+    let timerRunning = false;
+    let timerInterval = null;
+    let fiveMinWarned = false;
+
+    // =========================================================================
+    // 2. IST LIVE CLOCK & PRIME / CHOP SESSION WINDOW DETECTOR
+    // =========================================================================
+    function getISTNow() {
+      const now = new Date();
+      const istStr = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+      const d = new Date(istStr);
+      d.setMilliseconds(now.getMilliseconds());
+      return d;
+    }
+
+    function updateISTClock() {
+      const d = getISTNow();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      const tenth = Math.floor(d.getMilliseconds() / 100);
+      document.getElementById('istClockBadge').textContent = `IST ${hh}:${mm}:${ss}.${tenth}`;
+    }
+
+    function getActiveSessionWindow() {
+      const override = document.getElementById('windowTestSelect').value;
+      if (override !== 'AUTO') return override;
+
+      const d = getISTNow();
+      const day = d.getDay();
+      if (day === 0 || day === 6) return 'PRIME'; // Allow weekend practice
+
+      const mins = d.getHours() * 60 + d.getMinutes();
+      if (mins >= 9 * 60 + 15 && mins < 9 * 60 + 20) return 'OPEN_AVOID';
+      if (mins >= 9 * 60 + 20 && mins < 11 * 60 + 30) return 'PRIME';
+      if (mins >= 11 * 60 + 30 && mins < 13 * 60 + 30) return 'CHOP_AVOID';
+      if (mins >= 13 * 60 + 30 && mins <= 15 * 60 + 15) return 'AFTERNOON_PRIME';
+      return 'PRIME';
+    }
+
+    // =========================================================================
+    // 3. WEB AUDIO API CHIMES (SIGNAL ALERT & 5-MIN / 7-MIN TIME STOP)
+    // =========================================================================
+    function playTone(freq1, freq2, duration = 0.35) {
+      if (!audioEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq1, ctx.currentTime);
+        if (freq2) osc.frequency.setValueAtTime(freq2, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.14, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function toggleAudioAlerts() {
+      audioEnabled = !audioEnabled;
+      document.getElementById('btnAudioToggle').textContent = audioEnabled ? '🔔 Chime: ON' : '🔕 Chime: OFF';
+      if (audioEnabled) playTone(660, 880, 0.25);
+    }
+
+    // =========================================================================
+    // 4. 7-MINUTE SCALP TIME-STOP COUNTDOWN ENGINE
+    // =========================================================================
+    function renderScalpTimer() {
+      const mins = String(Math.floor(timerSecondsLeft / 60)).padStart(2, '0');
+      const secs = String(timerSecondsLeft % 60).padStart(2, '0');
+      const disp = document.getElementById('scalpTimerDisplay');
+      const tag = document.getElementById('timerStateTag');
+      const card = document.getElementById('timeStopCard');
+
+      disp.textContent = `${mins}:${secs}`;
+
+      if (timerSecondsLeft === 0) {
+        disp.className = 'font-mono-num text-2xl font-black text-rose-400 animate-pulse my-0.5';
+        tag.textContent = 'EXIT AT MARKET!';
+        tag.className = 'font-mono-num font-bold text-rose-400';
+        card.className = 'bg-rose-950/40 border border-rose-500 rounded-xl px-4 py-3 min-w-[205px] flex flex-col justify-between';
+      } else if (timerRunning && timerSecondsLeft <= 120) {
+        disp.className = 'font-mono-num text-2xl font-black text-amber-300 my-0.5';
+        tag.textContent = '5M WARNING (<2M LEFT)';
+        tag.className = 'font-mono-num font-bold text-amber-300';
+        card.className = 'bg-amber-950/30 border border-amber-500/60 rounded-xl px-4 py-3 min-w-[205px] flex flex-col justify-between';
+      } else if (timerRunning) {
+        disp.className = 'font-mono-num text-2xl font-black text-emerald-400 my-0.5';
+        tag.textContent = 'ACTIVE SCALP';
+        tag.className = 'font-mono-num font-bold text-emerald-400';
+        card.className = 'bg-[#090e1a] border border-emerald-500/40 rounded-xl px-4 py-3 min-w-[205px] flex flex-col justify-between';
+      } else {
+        disp.className = 'font-mono-num text-2xl font-black text-cyan-300 my-0.5';
+        tag.textContent = 'READY';
+        tag.className = 'font-mono-num font-bold text-slate-400';
+        card.className = 'bg-[#090e1a] border border-[#1e293b] rounded-xl px-4 py-3 min-w-[205px] flex flex-col justify-between';
+      }
+    }
+
+    function toggleScalpTimer() {
+      const btn = document.getElementById('btnStartTimer');
+      if (timerRunning) {
+        timerRunning = false;
+        clearInterval(timerInterval);
+        btn.textContent = 'Resume 7m';
+        renderScalpTimer();
+        return;
+      }
+
+      if (timerSecondsLeft === 0) timerSecondsLeft = 420;
+      timerRunning = true;
+      btn.textContent = 'Pause Timer';
+      renderScalpTimer();
+
+      timerInterval = setInterval(() => {
+        if (!timerRunning) return;
+        timerSecondsLeft = Math.max(0, timerSecondsLeft - 1);
+
+        // 5-minute elapsed warning (120 seconds remaining)
+        if (timerSecondsLeft === 120 && !fiveMinWarned) {
+          fiveMinWarned = true;
+          playTone(520, 440, 0.45);
+        }
+
+        // 7-minute hard time-stop expired
+        if (timerSecondsLeft === 0) {
+          timerRunning = false;
+          clearInterval(timerInterval);
+          btn.textContent = 'Start 7m Scalp';
+          playTone(880, 320, 0.7);
+        }
+        renderScalpTimer();
+      }, 1000);
+    }
+
+    function resetScalpTimer() {
+      timerRunning = false;
+      clearInterval(timerInterval);
+      timerSecondsLeft = 420;
+      fiveMinWarned = false;
+      document.getElementById('btnStartTimer').textContent = 'Start 7m Scalp';
+      renderScalpTimer();
+    }
+
+    // =========================================================================
+    // 5. FEED MODE SWITCHER (SIMULATOR VS LIVE UPSTOX PROXY)
+    // =========================================================================
+    function setFeedMode(mode) {
+      feedMode = mode;
+      const btnSim = document.getElementById('btnModeSim');
+      const btnLive = document.getElementById('btnModeLive');
+      const dot = document.getElementById('liveDotIndicator');
+
+      if (mode === 'LIVE_PROXY') {
+        btnLive.className = 'px-2.5 py-1.5 rounded-lg font-bold transition bg-emerald-500 text-slate-950 flex items-center gap-1.5';
+        btnSim.className = 'px-2.5 py-1.5 rounded-lg font-bold transition text-slate-400 hover:text-white';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-950 animate-ping';
+        startPollingLoop();
+      } else {
+        btnSim.className = 'px-2.5 py-1.5 rounded-lg font-bold transition bg-cyan-500 text-slate-950';
+        btnLive.className = 'px-2.5 py-1.5 rounded-lg font-bold transition text-slate-400 hover:text-white flex items-center gap-1.5';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        document.getElementById('proxyWarningBanner').classList.add('hidden');
+        startPollingLoop();
+      }
+    }
+
+    function changePollSpeed() {
+      pollMs = parseInt(document.getElementById('pollIntervalSelect').value, 10) || 1500;
+      startPollingLoop();
+    }
+
+    function startPollingLoop() {
+      if (pollTimer) clearInterval(pollTimer);
+      if (feedMode === 'LIVE_PROXY') {
+        fetchLiveUpstoxData();
+        pollTimer = setInterval(fetchLiveUpstoxData, pollMs);
+      } else {
+        pollTimer = setInterval(stepHighSpeedSimulator, Math.min(900, pollMs));
+      }
+    }
+
+    async function fetchLiveUpstoxData() {
+      try {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 1400);
+        const res = await fetch(PROXY_URL, { signal: controller.signal, cache: 'no-store' });
+        clearTimeout(tid);
+        if (!res.ok) throw new Error('Proxy HTTP error');
+
+        const data = await res.json();
+        if (typeof data.spot !== 'number') throw new Error('Invalid spot');
+
+        document.getElementById('proxyWarningBanner').classList.add('hidden');
+        const prevSpot = spotPrice;
+        spotPrice = data.spot;
+
+        // Update latest 1m bar or append new candle
+        const last = candles1m[candles1m.length - 1];
+        if (last) {
+          last.close = spotPrice;
+          last.high = Math.max(last.high, spotPrice);
+          last.low = Math.min(last.low, spotPrice);
+          last.vol += Math.round(Math.abs(spotPrice - prevSpot) * 120 + 40);
+        }
+
+        // Derive realistic bid/ask pressure from tick delta + live option chain if available
+        const tickDelta = spotPrice - prevSpot;
+        bidPressurePct = Math.min(82, Math.max(18, Math.round(50 + tickDelta * 4.5)));
+        volumeRatio = Number((1.1 + Math.min(1.6, Math.abs(tickDelta) * 0.28)).toFixed(2));
+
+        if (Array.isArray(data.optionChain)) {
+          const atm = Math.round(spotPrice / 50) * 50;
+          const row = data.optionChain.find(r => Number(r.strike) === atm);
+          if (row) {
+            currentAtmCeLtp = Number(row.ce?.ltp || currentAtmCeLtp);
+            currentAtmPeLtp = Number(row.pe?.ltp || currentAtmPeLtp);
+          }
+        }
+
+        evaluateAllGates();
+      } catch (err) {
+        document.getElementById('proxyWarningBanner').classList.remove('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 6. HIGH-SPEED 1m TAPE SIMULATOR & SCENARIO TRIGGERS
+    // =========================================================================
+    function initCandles1m() {
+      candles1m = [];
+      let p = 25878;
+      for (let i = 0; i < 40; i++) {
+        const minTotal = 9 * 60 + 20 + i;
+        const tLabel = `${String(Math.floor(minTotal / 60)).padStart(2, '0')}:${String(minTotal % 60).padStart(2, '0')}`;
+        const open = p;
+        const close = Number((open + Math.sin(i * 0.8) * 3.5 + 0.15).toFixed(2));
+        const high = Number((Math.max(open, close) + 3.2).toFixed(2));
+        const low = Number((Math.min(open, close) - 3.0).toFixed(2));
+        const vol = Math.round(950 + Math.abs(Math.cos(i)) * 450);
+        candles1m.push({ time: tLabel, open, high, low, close, vol });
+        p = close;
+      }
+      spotPrice = candles1m[candles1m.length - 1].close;
+    }
+
+    function stepHighSpeedSimulator() {
+      if (candles1m.length === 0) return;
+      const last = candles1m[candles1m.length - 1];
+      const noise = (Math.random() - 0.49) * 2.4;
+      spotPrice = Number((last.close + noise).toFixed(2));
+      last.close = spotPrice;
+      last.high = Math.max(last.high, spotPrice);
+      last.low = Math.min(last.low, spotPrice);
+      last.vol += Math.round(45 + Math.random() * 55);
+
+      bidPressurePct = Math.min(84, Math.max(16, Math.round(bidPressurePct + (noise * 2.4))));
+      const avgVol = candles1m.slice(-11, -1).reduce((s, c) => s + c.vol, 0) / 10;
+      volumeRatio = Number((last.vol / Math.max(1, avgVol)).toFixed(2));
+
+      evaluateAllGates();
+    }
+
+    function triggerSimulatorImpulse(type) {
+      if (feedMode !== 'SIMULATOR') setFeedMode('SIMULATOR');
+
+      const base = spotPrice;
+      const d = getISTNow();
+      const tLabel = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const avgVol = candles1m.slice(-11, -1).reduce((s, c) => s + c.vol, 0) / 10;
+
+      if (type === 'CE') {
+        const nextClose = Number((base + 14.5).toFixed(2));
+        candles1m.push({
+          time: tLabel,
+          open: base,
+          high: Number((nextClose + 2.5).toFixed(2)),
+          low: Number((base - 1.5).toFixed(2)),
+          close: nextClose,
+          vol: Math.round(avgVol * 1.85)
+        });
+        spotPrice = nextClose;
+        bidPressurePct = 71;
+        volumeRatio = 1.85;
+      } else if (type === 'PE') {
+        const nextClose = Number((base - 15.0).toFixed(2));
+        candles1m.push({
+          time: tLabel,
+          open: base,
+          high: Number((base + 1.5).toFixed(2)),
+          low: Number((nextClose - 2.5).toFixed(2)),
+          close: nextClose,
+          vol: Math.round(avgVol * 1.92)
+        });
+        spotPrice = nextClose;
+        bidPressurePct = 26; // 74% Seller pressure
+        volumeRatio = 1.92;
+      } else {
+        // Midday Chop
+        const chopClose = Number((base + (Math.random() - 0.5) * 2).toFixed(2));
+        candles1m.push({
+          time: tLabel,
+          open: base,
+          high: Number((base + 3).toFixed(2)),
+          low: Number((base - 3).toFixed(2)),
+          close: chopClose,
+          vol: Math.round(avgVol * 0.65)
+        });
+        spotPrice = chopClose;
+        bidPressurePct = 50;
+        volumeRatio = 0.65;
+      }
+
+      if (candles1m.length > 55) candles1m.shift();
+      evaluateAllGates();
+    }
+
+    // =========================================================================
+    // 7. MATHEMATICAL VWAP, 9 EMA, 4-GATE CONFLUENCE & LEVEL-2 ORDER BOOK
+    // =========================================================================
+    function computeEMA9(closes) {
+      const k = 2 / (9 + 1);
+      const out = [closes[0]];
+      for (let i = 1; i < closes.length; i++) {
+        out.push(closes[i] * k + out[i - 1] * (1 - k));
+      }
+      return out;
+    }
+
+    function computeVWAPSeries(candles) {
+      let cumPV = 0;
+      let cumVol = 0;
+      return candles.map(c => {
+        const typical = (c.high + c.low + c.close) / 3;
+        cumPV += typical * c.vol;
+        cumVol += c.vol;
+        return cumVol > 0 ? cumPV / cumVol : c.close;
+      });
+    }
+
+    function evaluateAllGates() {
+      if (candles1m.length < 12) return;
+
+      const closes = candles1m.map(c => c.close);
+      const ema9Arr = computeEMA9(closes);
+      const vwapArr = computeVWAPSeries(candles1m);
+
+      const currSpot = closes[closes.length - 1];
+      const currEma9 = ema9Arr[ema9Arr.length - 1];
+      const prevEma9 = ema9Arr[ema9Arr.length - 4] || ema9Arr[0];
+      const currVwap = vwapArr[vwapArr.length - 1];
+
+      const recentBars = candles1m.slice(-12, -1);
+      const microHigh = Math.max(...recentBars.map(c => c.high));
+      const microLow = Math.min(...recentBars.map(c => c.low));
+
+      document.getElementById('lblMicroHigh').textContent = microHigh.toFixed(1);
+      document.getElementById('lblMicroLow').textContent = microLow.toFixed(1);
+
+      // Session window badge
+      const winCode = getActiveSessionWindow();
+      const winBadge = document.getElementById('sessionWindowBadge');
+      let windowBlockedReason = '';
+
+      if (winCode === 'OPEN_AVOID') {
+        winBadge.textContent = '9:15–9:20 OPENING AVOID';
+        winBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30';
+        windowBlockedReason = '9:15–9:20 AM Opening Volatility Lock Active';
+      } else if (winCode === 'CHOP_AVOID') {
+        winBadge.textContent = '11:30–13:30 CHOP AVOID';
+        winBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        windowBlockedReason = '11:30–13:30 Low-Volume Midday Chop Window';
+      } else if (winCode === 'AFTERNOON_PRIME') {
+        winBadge.textContent = '13:30–15:15 AFTERNOON MOMENTUM';
+        winBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      } else {
+        winBadge.textContent = '9:20–11:30 PRIME SCALP WINDOW';
+        winBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      }
+
+      // Gate 1: VWAP Alignment & Anti-Chase (<= 35 pts distance)
+      const vwapDiff = Number((currSpot - currVwap).toFixed(1));
+      const absVwapDist = Math.abs(vwapDiff);
+      const vwapBullOk = vwapDiff > 0 && absVwapDist <= 35;
+      const vwapBearOk = vwapDiff < 0 && absVwapDist <= 35;
+
+      document.getElementById('gate1Metric').textContent = `${vwapDiff >= 0 ? '+' : ''}${vwapDiff.toFixed(1)} pts vs VWAP`;
+      const g1Pill = document.getElementById('gate1Pill');
+      if (absVwapDist > 35) {
+        g1Pill.textContent = 'OVEREXTENDED';
+        g1Pill.className = 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300';
+      } else if (vwapBullOk) {
+        g1Pill.textContent = 'BULL (>VWAP)';
+        g1Pill.className = 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+      } else {
+        g1Pill.textContent = 'BEAR (<VWAP)';
+        g1Pill.className = 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300';
+      }
+
+      // Gate 2: 9 EMA Velocity & Micro-Swing Break
+      const emaSlope = currEma9 - prevEma9;
+      const emaBullOk = currSpot > currEma9 && emaSlope > 0.3;
+      const emaBearOk = currSpot < currEma9 && emaSlope < -0.3;
+      document.getElementById('gate2Metric').textContent = `9 EMA: ${currEma9.toFixed(1)}`;
+      const g2Pill = document.getElementById('gate2Pill');
+      if (emaBullOk) {
+        g2Pill.textContent = 'SURGING UP';
+        g2Pill.className = 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+      } else if (emaBearOk) {
+        g2Pill.textContent = 'FLUSHING DOWN';
+        g2Pill.className = 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300';
+      } else {
+        g2Pill.textContent = 'FLAT';
+        g2Pill.className = 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300';
+      }
+
+      // Gate 3: Order Book Imbalance (>= 62%)
+      const askPressurePct = 100 - bidPressurePct;
+      document.getElementById('bidPctLabel').textContent = `Buyers ${bidPressurePct}%`;
+      document.getElementById('askPctLabel').textContent = `Sellers ${askPressurePct}%`;
+      document.getElementById('bidPressureBar').style.width = `${bidPressurePct}%`;
+
+      const obBullOk = bidPressurePct >= 62;
+      const obBearOk = askPressurePct >= 62;
+      const g3Pill = document.getElementById('gate3Pill');
+      if (obBullOk) {
+        g3Pill.textContent = `${bidPressurePct}% BID SWEEP`;
+        g3Pill.className = 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+      } else if (obBearOk) {
+        g3Pill.textContent = `${askPressurePct}% ASK DUMP`;
+        g3Pill.className = 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300';
+      } else {
+        g3Pill.textContent = `${bidPressurePct}% / ${askPressurePct}%`;
+        g3Pill.className = 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300';
+      }
+
+      // Gate 4: Volume Surge (>= 1.4x)
+      const volOk = volumeRatio >= 1.4;
+      document.getElementById('gate4Metric').textContent = `${volumeRatio.toFixed(2)}x 10-Bar Vol`;
+      const g4Pill = document.getElementById('gate4Pill');
+      g4Pill.textContent = volOk ? 'SURGE ≥1.4x' : 'LOW VOL';
+      g4Pill.className = volOk
+        ? 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300'
+        : 'font-mono-num text-[11px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300';
+
+      // ATM Strike & Simulated Option LTPs
+      currentAtmStrike = Math.round(currSpot / 50) * 50;
+      if (feedMode === 'SIMULATOR') {
+        const diff = currSpot - currentAtmStrike;
+        currentAtmCeLtp = Number((Math.max(0, diff) + 175 + diff * 0.15).toFixed(2));
+        currentAtmPeLtp = Number((Math.max(0, -diff) + 175 - diff * 0.15).toFixed(2));
+      }
+
+      // Evaluate Master Jobber Signal
+      const blotter = getBlotterStats();
+      const killSwitchTripped = blotter.netPnl <= DAILY_KILL_SWITCH_INR || blotter.count >= MAX_SCALPS_PER_DAY;
+
+      const ceSignal = !killSwitchTripped && !windowBlockedReason && vwapBullOk && emaBullOk && obBullOk && volOk;
+      const peSignal = !killSwitchTripped && !windowBlockedReason && vwapBearOk && emaBearOk && obBearOk && volOk;
+
+      const banner = document.getElementById('jobberHeroBanner');
+      const pill = document.getElementById('heroSignalPill');
+      const ticker = document.getElementById('heroSpotTicker');
+      const headline = document.getElementById('heroHeadline');
+      const subtext = document.getElementById('heroSubtext');
+      const strikeName = document.getElementById('heroStrikeName');
+      const levelsRow = document.getElementById('heroLevelsRow');
+
+      ticker.textContent = `NIFTY 50: ${currSpot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} • VWAP: ${currVwap.toFixed(2)} (${vwapDiff >= 0 ? '+' : ''}${vwapDiff} pts)`;
+
+      if (ceSignal) {
+        banner.className = 'rounded-2xl border-2 border-emerald-400 bg-emerald-950/30 p-4 sm:p-5 transition-all duration-200 shadow-2xl signal-glow-ce';
+        pill.className = 'px-3 py-1 rounded-lg text-xs font-mono-num font-extrabold uppercase tracking-wider bg-emerald-400 text-slate-950';
+        pill.textContent = 'SCALP BUY CE — 4/4 ALIGNED';
+        headline.className = 'text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-emerald-300';
+        headline.textContent = `SCALP BUY ${currentAtmStrike} CE (OR ${currentAtmStrike - 50} CE)`;
+        subtext.textContent = `4/4 Jobber Surge: Spot > VWAP, 9 EMA surging, ${bidPressurePct}% Bid Sweep, and ${volumeRatio}x Volume! Grab +6 pts & exit within 7 mins.`;
+        strikeName.textContent = `${currentAtmStrike} CE (ATM)`;
+        levelsRow.innerHTML = `
+          <span class="text-slate-200">Limit: ₹${currentAtmCeLtp.toFixed(1)}</span>
+          <span class="text-emerald-400 font-bold">+6 Tgt: ₹${(currentAtmCeLtp + 6).toFixed(1)}</span>
+          <span class="text-rose-400 font-bold">-3 SL: ₹${(currentAtmCeLtp - 3).toFixed(1)}</span>
+        `;
+        setTicketSide('CE', true);
+        if (lastSignalFired !== 'CE') playTone(660, 990, 0.35);
+        lastSignalFired = 'CE';
+      } else if (peSignal) {
+        banner.className = 'rounded-2xl border-2 border-rose-500 bg-rose-950/30 p-4 sm:p-5 transition-all duration-200 shadow-2xl signal-glow-pe';
+        pill.className = 'px-3 py-1 rounded-lg text-xs font-mono-num font-extrabold uppercase tracking-wider bg-rose-500 text-white';
+        pill.textContent = 'SCALP BUY PE — 4/4 ALIGNED';
+        headline.className = 'text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-rose-300';
+        headline.textContent = `SCALP BUY ${currentAtmStrike} PE (OR ${currentAtmStrike + 50} PE)`;
+        subtext.textContent = `4/4 Jobber Flush: Spot < VWAP, 9 EMA diving, ${askPressurePct}% Ask Dump, and ${volumeRatio}x Volume! Grab +6 pts & exit within 7 mins.`;
+        strikeName.textContent = `${currentAtmStrike} PE (ATM)`;
+        levelsRow.innerHTML = `
+          <span class="text-slate-200">Limit: ₹${currentAtmPeLtp.toFixed(1)}</span>
+          <span class="text-emerald-400 font-bold">+6 Tgt: ₹${(currentAtmPeLtp + 6).toFixed(1)}</span>
+          <span class="text-rose-400 font-bold">-3 SL: ₹${(currentAtmPeLtp - 3).toFixed(1)}</span>
+        `;
+        setTicketSide('PE', true);
+        if (lastSignalFired !== 'PE') playTone(520, 390, 0.35);
+        lastSignalFired = 'PE';
+      } else {
+        lastSignalFired = 'NONE';
+        banner.className = 'rounded-2xl border-2 border-amber-500/40 bg-[#0f172a] p-4 sm:p-5 transition-all duration-200 shadow-2xl';
+        pill.className = 'px-3 py-1 rounded-lg text-xs font-mono-num font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40';
+        pill.textContent = killSwitchTripped ? 'SESSION KILL-SWITCH LOCKED' : 'NO SCALP / CHOP FILTER';
+        headline.className = 'text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-amber-300';
+
+        let reason = 'Waiting for 4/4 Confluence';
+        if (killSwitchTripped) reason = 'DAILY SCALP LIMIT OR -₹2,500 KILL-SWITCH REACHED';
+        else if (windowBlockedReason) reason = windowBlockedReason;
+        else if (absVwapDist > 35) reason = `Price Overextended (${absVwapDist} pts from VWAP) — Do Not Chase`;
+        else if (!obBullOk && !obBearOk) reason = `Bid/Ask Imbalance (${bidPressurePct}%/${askPressurePct}%) Below 62% Threshold`;
+        else if (!volOk) reason = `1m Volume (${volumeRatio}x) Below 1.40x Institutional Surge`;
+        else reason = '9 EMA Velocity & VWAP Direction Not Synced';
+
+        headline.textContent = `NO SCALP — ${reason.toUpperCase()}`;
+        subtext.textContent = 'Jobber Edge: Protect brokerage & capital by skipping low-probability chop until all 4 meters turn green/red.';
+        strikeName.textContent = `${currentAtmStrike} CE / PE (STANDBY)`;
+        levelsRow.innerHTML = `
+          <span class="text-slate-300">CE: ₹${currentAtmCeLtp.toFixed(1)} | PE: ₹${currentAtmPeLtp.toFixed(1)}</span>
+        `;
+      }
+
+      renderOrderBookLadder();
+      renderJobberChart(ema9Arr, vwapArr, microHigh, microLow, ceSignal, peSignal);
+    }
+
+    // =========================================================================
+    // 8. LIVE 1m CANDLESTICK CHART RENDERER (VWAP + 9 EMA + MICRO-SWING LEVELS)
+    // =========================================================================
+    function renderJobberChart(ema9Arr, vwapArr, microHigh, microLow, ceSignal, peSignal) {
+      const container = document.getElementById('jobberChartContainer');
+      const canvas = document.getElementById('jobberChartCanvas');
+      if (!container || !canvas || candles1m.length === 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const rect = container.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width, h = rect.height;
+      const padL = 12, padR = 64, padT = 18, padB = 24;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
+      ctx.fillStyle = '#090e1a';
+      ctx.fillRect(0, 0, w, h);
+
+      const visible = candles1m.slice(-32);
+      const visEma9 = ema9Arr.slice(-32);
+      const visVwap = vwapArr.slice(-32);
+
+      let minP = Math.min(microLow - 6, ...visible.map(c => c.low), ...visVwap);
+      let maxP = Math.max(microHigh + 6, ...visible.map(c => c.high), ...visVwap);
+      const span = Math.max(20, maxP - minP);
+
+      const yOf = (p) => padT + ((maxP - p) / span) * plotH;
+      const stepX = plotW / visible.length;
+      const xOf = (i) => padL + i * stepX + stepX / 2;
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 4; g++) {
+        const p = minP + (span * g) / 4;
+        const y = yOf(p);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#64748b';
+        ctx.font = '10px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(p.toFixed(0), w - padR + 6, y + 3);
+      }
+
+      // Micro-High & Micro-Low Scalp Lines
+      const drawMicroLine = (price, color, tag) => {
+        const y = yOf(price);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = color;
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${tag} ${price.toFixed(1)}`, padL + 6, y - 4);
+      };
+      drawMicroLine(microHigh, '#34d399', 'MICRO-H');
+      drawMicroLine(microLow, '#fb7185', 'MICRO-L');
+
+      // Candlesticks
+      const cw = Math.max(4, stepX * 0.56);
+      visible.forEach((c, i) => {
+        const x = xOf(i);
+        const bull = c.close >= c.open;
+        const col = bull ? '#10b981' : '#f43f5e';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(x, yOf(c.high));
+        ctx.lineTo(x, yOf(c.low));
+        ctx.stroke();
+
+        ctx.fillStyle = col;
+        const y1 = yOf(c.open), y2 = yOf(c.close);
+        ctx.fillRect(x - cw / 2, Math.min(y1, y2), cw, Math.max(2, Math.abs(y2 - y1)));
+
+        if (i % 6 === 0) {
+          ctx.fillStyle = '#64748b';
+          ctx.font = '10px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(c.time, x, h - 7);
+        }
+      });
+
+      // VWAP (Gold Dashed)
+      ctx.save();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      visVwap.forEach((v, i) => {
+        const x = xOf(i), y = yOf(v);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      // 9 EMA (Cyan Solid)
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      visEma9.forEach((v, i) => {
+        const x = xOf(i), y = yOf(v);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Signal Marker on Latest Candle
+      if (ceSignal || peSignal) {
+        const lastIdx = visible.length - 1;
+        const lastC = visible[lastIdx];
+        const sx = xOf(lastIdx);
+        const sy = ceSignal ? yOf(lastC.low) + 20 : yOf(lastC.high) - 16;
+        ctx.fillStyle = ceSignal ? '#10b981' : '#f43f5e';
+        ctx.beginPath();
+        ctx.roundRect(sx - 56, sy - 10, 62, 18, 5);
+        ctx.fill();
+        ctx.fillStyle = '#070b14';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(ceSignal ? '▲ CE +6' : '▼ PE +6', sx - 25, sy + 2);
+      }
+
+      // Live Price Pill on Right Axis
+      const lastPrice = visible[visible.length - 1].close;
+      const yLast = yOf(lastPrice);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(w - padR + 2, yLast - 9, padR - 4, 18);
+      ctx.fillStyle = '#070b14';
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(lastPrice.toFixed(1), w - padR + 5, yLast + 3);
+    }
+
+    // =========================================================================
+    // 9. LEVEL-2 5-DEPTH ORDER BOOK LADDER & ONE-CLICK SCALP TICKET
+    // =========================================================================
+    function renderOrderBookLadder() {
+      const baseLtp = activeTicketSide === 'CE' ? currentAtmCeLtp : currentAtmPeLtp;
+      document.getElementById('orderBookContractLabel').textContent = `ACTIVE ATM: ${currentAtmStrike} ${activeTicketSide}`;
+
+      const spread = (bidPressurePct > 65 || bidPressurePct < 35) ? 0.15 : 0.05;
+      document.getElementById('spreadBadge').textContent = `${spread.toFixed(2)} pts`;
+
+      const tbody = document.getElementById('orderBookBody');
+      tbody.innerHTML = '';
+      let totBid = 0, totAsk = 0;
+
+      for (let level = 0; level < 5; level++) {
+        const bidPrice = Number((baseLtp - level * 0.15).toFixed(2));
+        const askPrice = Number((baseLtp + spread + level * 0.15).toFixed(2));
+
+        const bidWeight = (bidPressurePct / 50) * (1.2 - level * 0.12);
+        const askWeight = ((100 - bidPressurePct) / 50) * (1.2 - level * 0.12);
+
+        const bidQty = Math.max(65, Math.round((3200 * bidWeight) / 65) * 65);
+        const askQty = Math.max(65, Math.round((3200 * askWeight) / 65) * 65);
+
+        totBid += bidQty;
+        totAsk += askQty;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-1.5 px-2 text-left text-emerald-400 bg-emerald-500/5">${bidQty.toLocaleString('en-IN')}</td>
+          <td class="py-1.5 px-2 font-bold text-emerald-300 bg-emerald-500/10">${bidPrice.toFixed(2)}</td>
+          <td class="py-1.5 px-2 font-bold text-rose-300 bg-rose-500/10 border-l border-[#1e293b]">${askPrice.toFixed(2)}</td>
+          <td class="py-1.5 px-2 text-right text-rose-400 bg-rose-500/5">${askQty.toLocaleString('en-IN')}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+
+      document.getElementById('totalBidQtyCell').textContent = `Total Bid: ${totBid.toLocaleString('en-IN')}`;
+      document.getElementById('totalAskQtyCell').textContent = `Total Ask: ${totAsk.toLocaleString('en-IN')}`;
+
+      const entryInput = document.getElementById('ticketEntryInput');
+      if (document.activeElement !== entryInput) {
+        entryInput.value = baseLtp.toFixed(2);
+      }
+      updateScalpTicket();
+    }
+
+    function setTicketSide(side, skipRender = false) {
+      activeTicketSide = side;
+      document.getElementById('ticketCeBtn').className = side === 'CE'
+        ? 'px-2 py-1 rounded font-bold bg-emerald-500 text-slate-950'
+        : 'px-2 py-1 rounded font-bold text-slate-400';
+      document.getElementById('ticketPeBtn').className = side === 'PE'
+        ? 'px-2 py-1 rounded font-bold bg-rose-500 text-white'
+        : 'px-2 py-1 rounded font-bold text-slate-400';
+
+      const ltp = side === 'CE' ? currentAtmCeLtp : currentAtmPeLtp;
+      document.getElementById('ticketEntryInput').value = ltp.toFixed(2);
+      updateScalpTicket();
+      if (!skipRender) renderOrderBookLadder();
+    }
+
+    // Exact Upstox Brokerage (₹40 round trip) + 2026 STT (0.15% on sell) + Exchange/GST/SEBI (~₹56/lot)
+    function estimateUpstoxRoundTripCharges(lots, entryPrice) {
+      const qty = lots * LOT_SIZE;
+      const brokerage = 40; // ₹20 buy + ₹20 sell
+      const sellTurnover = (entryPrice + 3) * qty;
+      const stt = sellTurnover * 0.0015; // 0.15% STT effective April 1, 2026
+      const txnAndGst = (entryPrice * qty * 2) * 0.00055 + brokerage * 0.18;
+      return Number((brokerage + stt + txnAndGst).toFixed(2));
+    }
+
+    function updateScalpTicket() {
+      const lots = parseInt(document.getElementById('scalpLotsSelect').value, 10) || 1;
+      const entry = parseFloat(document.getElementById('ticketEntryInput').value) || 182.0;
+      const qty = lots * LOT_SIZE;
+      const fees = estimateUpstoxRoundTripCharges(lots, entry);
+
+      const grossWin = 6 * qty;
+      const netWin = grossWin - fees;
+      const grossLoss = -3 * qty;
+      const netLoss = grossLoss - fees;
+      const bePts = (fees / qty).toFixed(2);
+
+      document.getElementById('ticketNetWin').textContent = `+₹${netWin.toFixed(2)}`;
+      document.getElementById('ticketGrossWin').textContent = `Gross: +₹${grossWin} (Fee ~₹${fees.toFixed(0)})`;
+      document.getElementById('ticketNetLoss').textContent = `-₹${Math.abs(netLoss).toFixed(2)}`;
+      document.getElementById('ticketBreakeven').textContent = `Breakeven: +${bePts} pts`;
+    }
+
+    // =========================================================================
+    // 10. SESSION SCALP BLOTTER & DAILY KILL-SWITCH
+    // =========================================================================
+    function getBlotterEntries() {
+      try { return JSON.parse(localStorage.getItem(BLOTTER_STORAGE_KEY)) || []; } catch (e) { return []; }
+    }
+
+    function saveBlotterEntries(list) {
+      localStorage.setItem(BLOTTER_STORAGE_KEY, JSON.stringify(list));
+      renderBlotter();
+    }
+
+    function getBlotterStats() {
+      const list = getBlotterEntries();
+      let netPnl = 0, grossPnl = 0, totalFees = 0, wins = 0;
+      list.forEach(item => {
+        netPnl += item.netPnl;
+        grossPnl += item.grossPnl;
+        totalFees += item.fees;
+        if (item.netPnl > 0) wins++;
+      });
+      return { count: list.length, netPnl, grossPnl, totalFees, wins };
+    }
+
+    function logQuickScalp(points) {
+      const lots = parseInt(document.getElementById('scalpLotsSelect').value, 10) || 1;
+      const entry = parseFloat(document.getElementById('ticketEntryInput').value) || 182.0;
+      const qty = lots * LOT_SIZE;
+      const grossPnl = Number((points * qty).toFixed(2));
+      const fees = estimateUpstoxRoundTripCharges(lots, entry);
+      const netPnl = Number((grossPnl - fees).toFixed(2));
+
+      const d = getISTNow();
+      const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+
+      const list = getBlotterEntries();
+      list.push({
+        time: timeStr,
+        contract: `${currentAtmStrike} ${activeTicketSide}`,
+        lots,
+        entry,
+        points,
+        grossPnl,
+        fees,
+        netPnl
+      });
+      saveBlotterEntries(list);
+      resetScalpTimer();
+      evaluateAllGates();
+    }
+
+    function logCustomScalpPoints() {
+      const val = parseFloat(document.getElementById('customScalpPts').value);
+      if (isNaN(val) || val === 0) return;
+      logQuickScalp(val);
+      document.getElementById('customScalpPts').value = '';
+    }
+
+    function resetSessionBlotter() {
+      saveBlotterEntries([]);
+      evaluateAllGates();
+    }
+
+    function renderBlotter() {
+      const list = getBlotterEntries();
+      const stats = getBlotterStats();
+
+      const netEl = document.getElementById('blotterNetPnl');
+      netEl.textContent = `${stats.netPnl >= 0 ? '+' : '-'}₹${Math.abs(stats.netPnl).toFixed(2)}`;
+      netEl.className = `font-mono-num text-xl font-extrabold mt-1 ${stats.netPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('blotterGrossSub').textContent = `Gross: ₹${stats.grossPnl.toFixed(0)} | Fees: ₹${stats.totalFees.toFixed(0)}`;
+
+      document.getElementById('blotterCountDisplay').textContent = `${stats.count} / ${MAX_SCALPS_PER_DAY} Scalps`;
+      document.getElementById('scalpCapBar').style.width = `${Math.min(100, (stats.count / MAX_SCALPS_PER_DAY) * 100)}%`;
+
+      const wr = stats.count > 0 ? ((stats.wins / stats.count) * 100).toFixed(1) : '0.0';
+      document.getElementById('blotterWinRate').textContent = `${wr}%`;
+      document.getElementById('blotterWinLossSplit').textContent = `${stats.wins} Wins / ${stats.count - stats.wins} Losses`;
+
+      const remainingLoss = Math.max(0, 2500 + Math.min(0, stats.netPnl));
+      document.getElementById('blotterLossBuffer').textContent = `₹${remainingLoss.toFixed(2)}`;
+
+      const killPill = document.getElementById('killSwitchStatusPill');
+      if (stats.netPnl <= DAILY_KILL_SWITCH_INR || stats.count >= MAX_SCALPS_PER_DAY) {
+        killPill.textContent = 'LOCKED: DAILY LIMIT REACHED';
+        killPill.className = 'text-[11px] font-mono-num px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40';
+      } else {
+        killPill.textContent = 'KILL-SWITCH ARMED (-₹2,500)';
+        killPill.className = 'text-[11px] font-mono-num px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      }
+
+      const tbody = document.getElementById('blotterTableBody');
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-4 text-center text-slate-500">No scalps logged in this session. Use "+ Log Win (+6 pts)" or "- Log Loss (-3 pts)" above.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.slice().reverse().map(r => `
+        <tr class="hover:bg-slate-800/40 font-mono-num">
+          <td class="py-2 px-3 text-slate-300">${r.time}</td>
+          <td class="py-2 px-3 font-bold text-cyan-300">${r.contract}</td>
+          <td class="py-2 px-3">${r.lots}</td>
+          <td class="py-2 px-3">₹${r.entry.toFixed(2)}</td>
+          <td class="py-2 px-3 font-bold ${r.points >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.points >= 0 ? '+' : ''}${r.points} pts</td>
+          <td class="py-2 px-3">₹${r.grossPnl.toFixed(2)}</td>
+          <td class="py-2 px-3 text-slate-400">-₹${r.fees.toFixed(2)}</td>
+          <td class="py-2 px-3 text-right font-extrabold ${r.netPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.netPnl >= 0 ? '+' : '-'}₹${Math.abs(r.netPnl).toFixed(2)}</td>
+        </tr>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 11. INITIALIZE TERMINAL ON LOAD
+    // =========================================================================
+    window.addEventListener('resize', () => evaluateAllGates());
+    window.addEventListener('load', () => {
+      initCandles1m();
+      renderScalpTimer();
+      renderBlotter();
+      evaluateAllGates();
+      setInterval(updateISTClock, 100);
+      startPollingLoop();
+    });
+  </script>
+</body>
+</html>
